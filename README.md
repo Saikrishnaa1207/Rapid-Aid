@@ -31,3 +31,7 @@ Environment variables:
 ## Free plan limits
 - The app sleeps after 15 minutes without traffic and takes about a minute to wake.
 - Profiles, reviews and active incidents are lost on restart.
+
+## Team
+## Team
+- [@Saikrishnaa1207](https://github.com/Saikrishnaa1207)
