@@ -1,0 +1,52 @@
+/* RapidAid: minimal, themeable (slate scale is swapped in light mode) */
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+:root{--s50:250 250 250;--s100:244 244 245;--s200:228 228 231;--s300:212 212 216;--s400:161 161 170;--s500:113 113 122;--s600:82 82 91;--s700:63 63 70;--s800:39 39 42;--s900:24 24 27;--s950:9 9 11}
+.light{--s50:9 9 11;--s100:24 24 27;--s200:39 39 42;--s300:63 63 70;--s400:82 82 91;--s500:113 113 122;--s600:161 161 170;--s700:212 212 216;--s800:228 228 231;--s900:255 255 255;--s950:250 250 250}
+html .rounded-2xl{border-radius:.875rem}html .rounded-xl{border-radius:.625rem}html .rounded-lg{border-radius:.5rem}
+html .shadow-2xl,html .shadow-xl,html .shadow-lg{box-shadow:0 1px 3px rgb(0 0 0/.15)}
+
+
+.station-tab.active{background:rgb(var(--s800));color:rgb(var(--s100))}
+
+/* light mode: coloured tints + text readable on white */
+.light .text-white{color:rgb(var(--s100))}
+.light :is([class*="bg-red-6"],[class*="bg-red-5"],[class*="bg-emerald-6"],[class*="from-red-5"]).text-white,.light #sos-trigger-btn *{color:#fff}
+.light :is([class^="bg-red-9"],[class*=" bg-red-9"]){background:#fee2e2}
+.light :is([class^="bg-amber-9"],[class*=" bg-amber-9"]){background:#fef3c7}
+.light :is([class^="bg-orange-9"],[class*=" bg-orange-9"]){background:#ffedd5}
+.light :is([class^="bg-emerald-9"],[class*=" bg-emerald-9"]){background:#d1fae5}
+.light :is([class^="bg-sky-9"],[class*=" bg-sky-9"],[class^="bg-blue-9"],[class*=" bg-blue-9"]){background:#e0f2fe}
+.light [class*="text-red-"]{color:#b91c1c}
+.light [class*="text-amber-"]{color:#b45309}
+.light [class*="text-orange-"]{color:#c2410c}
+.light [class*="text-emerald-"]{color:#047857}
+.light [class*="text-sky-"],.light [class*="text-blue-"]{color:#0369a1}
+
+/* Leaflet */
+.leaflet-container{font-family:inherit!important;background:rgb(var(--s950))!important}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-control-layers,.leaflet-control-zoom a{background:rgb(var(--s900))!important;color:rgb(var(--s100))!important;border:1px solid rgb(var(--s700))!important}
+.leaflet-popup-content-wrapper{border-radius:.75rem!important;box-shadow:0 10px 25px -5px rgba(0,0,0,.3)!important}
+.leaflet-control-attribution{background:rgb(var(--s900)/.8)!important;color:rgb(var(--s400))!important;font-size:10px}
+.leaflet-control-attribution a{color:rgb(var(--s400))!important}
+.leaflet-control-layers label{color:rgb(var(--s100))}
+.pin{background:none!important;border:0!important}
+.marker-user{background:#ef4444;border:3px solid #fff;border-radius:50%;box-shadow:0 0 15px rgba(239,68,68,.8)}
+
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:rgb(var(--s950))}
+::-webkit-scrollbar-thumb{background:rgb(var(--s700));border-radius:3px}
+
+/* accent + soft shapes */
+:root{--accent:45 212 191}.light{--accent:13 148 136}
+body::before,body::after{content:"";position:fixed;z-index:-1;border-radius:9999px;pointer-events:none;filter:blur(80px)}
+body::before{width:26rem;height:26rem;top:-9rem;right:-7rem;background:rgb(var(--accent)/.13)}
+body::after{width:22rem;height:22rem;bottom:-9rem;left:-7rem;background:rgb(239 68 68/.09)}
+.light body::before{background:rgb(var(--accent)/.2)}.light body::after{background:rgb(239 68 68/.1)}
+#sos-trigger-btn{box-shadow:0 0 0 12px rgb(239 68 68/.1),0 0 0 28px rgb(239 68 68/.05)}
+.text-slate-400.uppercase{color:rgb(var(--accent))}
+.theme-btn.border-red-500{border-color:rgb(var(--accent));color:rgb(var(--accent))}
+input:focus,textarea:focus,select:focus{outline:none;border-color:rgb(var(--accent))!important}
+#sos-quick-nav button:hover,#helpline-row a:hover,#chat-fab:hover{border-color:rgb(var(--accent));color:rgb(var(--accent))}
+
+/* dark map made from the free OpenStreetMap tiles */
+.dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RapidAid - Live tracking</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#09090b;color:#f4f4f5;display:flex;flex-direction:column;height:100vh}
+  header{padding:12px 16px;border-bottom:1px solid #27272a;background:#18181b;display:flex;align-items:center;gap:8px;font-weight:600}
+  header i{width:8px;height:8px;border-radius:50%;background:#14b8a6;display:inline-block}
+  #map{flex:1;min-height:300px;background:#18181b;position:relative}
+  #wait{position:absolute;inset:0;z-index:500;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#18181b;color:#a1a1aa;font-size:14px}
+  .card{padding:14px 16px;background:#18181b;border-top:1px solid #27272a;font-size:13px;display:grid;gap:6px}
+  .card h1{margin:0;font-size:16px}
+  .row{display:flex;justify-content:space-between;gap:12px;color:#a1a1aa}
+  .row b{color:#f4f4f5;font-family:ui-monospace,monospace;text-align:right}
+  #phase{display:inline-block;padding:3px 10px;border-radius:999px;background:#052e2b;color:#5eead4;border:1px solid #115e59;font-weight:600;width:fit-content}
+  #note{color:#fbbf24;min-height:1em;font-size:12px}
+  .foot{color:#71717a;font-size:11px}
+  .pin{background:none!important;border:0!important}
+</style>
+</head>
+<body>
+<header><i></i> RapidAid live tracking <span style="margin-left:auto;font-weight:400;color:#71717a;font-size:12px">read-only</span></header>
+<div id="map"><div id="wait">Loading...</div></div>
+<div class="card">
+  <h1 id="title">Loading...</h1>
+  <span id="phase">-</span>
+  <div class="row"><span>Case</span><b id="case">-</b></div>
+  <div class="row"><span>Unit</span><b id="unit">-</b></div>
+  <div class="row"><span>From</span><b id="station">-</b></div>
+  <div class="row"><span>Crew</span><b id="crew">-</b></div>
+  <div class="row"><span>Route</span><b id="route" style="font-family:inherit;font-weight:500">-</b></div>
+  <div class="row"><span>Distance</span><b id="dist">-</b></div>
+  <div class="row"><span>ETA</span><b id="eta">-</b></div>
+  <div id="note"></div>
+  <div class="foot">Live position of the responding unit. In a real emergency call 112.</div>
+</div>
+<script>
+const token = location.pathname.split('/').filter(Boolean).pop();
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PHASE = { QUEUED: 'Waiting for a free unit', DISPATCHED: 'Unit assigned, getting ready', EN_ROUTE: 'On the way', ON_SCENE: 'Arrived at the location',
+  TRANSPORTING: 'Taking the patient to the hospital', AT_HOSPITAL: 'Arrived at the hospital', CANCELLED: 'Request closed', RESOLVED: 'Case resolved', CLOSED: 'Case closed' };
+const COLOR = { hospital: '#ef4444', police_station: '#3b82f6', fire_station: '#f59e0b' };
+const fmtEta = s => { const t = Math.round(s || 0); return t >= 3600 ? `${Math.ceil(t / 60)} min` : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+let map, unit, rest, pts = [], started = false;
+
+function pin(color, glyph, size) {
+  return L.divIcon({ className: 'pin', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+    html: `<div style="background:${color};width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:${Math.round(size / 2.4)}px;font-weight:700;color:#fff;border:2px solid #fff;box-shadow:0 0 10px rgba(0,0,0,.6)">${glyph}</div>` });
+}
+function glide(m, to, ms = 900) {
+  const from = m.getLatLng(), t0 = performance.now();
+  cancelAnimationFrame(m._raf);
+  const step = now => { const k = Math.min(1, (now - t0) / ms); m.setLatLng([from.lat + (to[0] - from.lat) * k, from.lng + (to[1] - from.lng) * k]); if (k < 1) m._raf = requestAnimationFrame(step); };
+  m._raf = requestAnimationFrame(step);
+}
+function showError(msg) { $('wait').style.display = 'flex'; $('wait').textContent = msg; $('title').textContent = 'Tracking unavailable'; $('phase').textContent = '-'; }
+
+function setInfo(i) {
+  $('title').textContent = i.patient_first_name ? `${i.patient_first_name} has called for emergency help` : 'Someone has called for emergency help';
+  $('case').textContent = i.triage_category || '-';
+  $('unit').textContent = i.assigned_unit && i.status !== 'QUEUED' ? `${i.assigned_unit} (${i.vehicle_type})` : i.vehicle_type || '-';
+  $('station').textContent = i.station_name || '-';
+  $('crew').textContent = i.responder ? `${i.responder.rank} ${i.responder.name}` : '-';
+  $('phase').textContent = PHASE[i.status] || i.status;
+  $('route').textContent = i.route_summary || '-';
+  if (i.status === 'QUEUED') $('note').textContent = `Queued #${i.queue_pos ?? '?'} (about ${i.est_wait_min ?? '?'} min). The map appears when a unit is assigned.`;
+}
+
+function startMap(i) {
+  if (started) return;
+  started = true;
+  $('wait').style.display = 'none';
+  const color = COLOR[i.station_type] || '#ef4444';
+  pts = i.route_coords;
+  map = L.map('map', { zoomSnap: 0.5 }).setView(i.user_coords, 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+  L.marker(i.user_coords, { icon: pin('#ef4444', '!', 24) }).addTo(map).bindPopup('<b>Patient location</b>');
+  L.marker([i.station.lat, i.station.lon], { icon: pin(color, 'S', 30) }).addTo(map).bindPopup(`<b>${esc(i.station.name)}</b><br>Unit base`);
+  L.polyline(pts, { color, weight: 4, opacity: 0.25 }).addTo(map);
+  rest = L.polyline(pts, { color, weight: 6, opacity: 0.9, dashArray: i.real_route ? null : '8,8' }).addTo(map);
+  unit = L.marker(pts[0], { zIndexOffset: 900, icon: pin(color, '►', 34) }).addTo(map);
+  map.fitBounds(L.polyline(pts).getBounds(), { padding: [40, 40] });
+  setTimeout(() => map.invalidateSize(), 200);
+  openStream();
+}
+
+function openStream() {
+  const es = new EventSource(`/api/share/${token}/stream`);
+  es.onmessage = ev => {
+    const p = JSON.parse(ev.data), cur = [p.lat, p.lon];
+    $('note').textContent = p.held ? 'The dispatcher has briefly put this response on hold. It will continue shortly.' : '';
+    if (p.phase !== 'CANCELLED') {
+      glide(unit, cur, 950);
+      rest.setLatLngs(p.phase === 'EN_ROUTE' ? [cur, ...pts.slice(p.seg + 1)] : p.phase === 'TRANSPORTING' ? [cur, ...pts.slice(0, p.seg + 1).reverse()] : []);
+    }
+    $('phase').textContent = PHASE[p.phase] || p.phase;
+    $('dist').textContent = p.remaining_km ? `${p.remaining_km} km` : '-';
+    $('eta').textContent = p.phase === 'ON_SCENE' ? 'On scene' : p.phase === 'AT_HOSPITAL' ? 'Arrived' : p.phase === 'CANCELLED' ? 'Closed' : fmtEta(p.eta_sec);
+    if (p.done) es.close();
+  };
+  es.onerror = () => { $('note').textContent = 'Connection interrupted, reconnecting...'; };
+}
+
+async function poll() {   // waits for a unit to be assigned, then hands over to the live stream
+  try {
+    const d = await (await fetch(`/api/share/${token}`)).json();
+    if (d.status !== 'success') return showError(d.message);
+    const i = d.incident;
+    setInfo(i);
+    if (i.route_coords && i.route_coords.length) return startMap(i);
+    if (['CANCELLED', 'RESOLVED', 'CLOSED'].includes(i.status)) return showError('This request was closed before a unit was assigned.');
+    $('wait').textContent = i.status === 'QUEUED' ? 'Waiting for a free unit...' : 'A unit is being assigned...';
+  } catch (e) { $('note').textContent = 'Cannot reach the server, retrying...'; }
+  setTimeout(poll, 3000);
+}
+poll();
+</script>
+</body>
+</html>

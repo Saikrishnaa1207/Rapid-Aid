@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RapidAid — AI Emergency Response Platform</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config={theme:{extend:{colors:{slate:{50:'rgb(var(--s50) / <alpha-value>)',100:'rgb(var(--s100) / <alpha-value>)',200:'rgb(var(--s200) / <alpha-value>)',300:'rgb(var(--s300) / <alpha-value>)',400:'rgb(var(--s400) / <alpha-value>)',500:'rgb(var(--s500) / <alpha-value>)',600:'rgb(var(--s600) / <alpha-value>)',700:'rgb(var(--s700) / <alpha-value>)',800:'rgb(var(--s800) / <alpha-value>)',900:'rgb(var(--s900) / <alpha-value>)',950:'rgb(var(--s950) / <alpha-value>)'}}}}}</script>
+  <script>if(localStorage.getItem("theme")==="light")document.documentElement.classList.add("light")</script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-red-600 selection:text-white flex flex-col">
+
+  <div id="auth-modal" class="fixed inset-0 z-[70] bg-slate-950/95 backdrop-blur hidden flex items-center justify-center p-4 overflow-y-auto"><div id="auth-box" class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-3 my-auto"></div></div>
+
+  <!-- HEADER -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-50 px-4 py-2.5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-teal-500"></span><span class="font-semibold tracking-wide">RapidAid</span></div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="header-gps-text" class="hidden sm:inline text-slate-400">GPS...</span>
+        <button id="home-btn" onclick="switchView('view-sos')" class="hidden px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition">← Home</button>
+        <button onclick="toggleSettingsModal()" class="w-9 h-9 rounded-full border border-slate-700 hover:bg-slate-800 transition" title="Settings"><svg class="w-4 h-4 mx-auto" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></button>
+        <button id="user-chip" onclick="openAuth(AppState.profile ? 'edit' : 'register')" title="My profile" class="w-9 h-9 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold text-sm flex items-center justify-center"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col">
+
+    <!-- VIEW 1: SOS -->
+    <section id="view-sos" class="view-panel flex-1 flex flex-col justify-center items-center py-6">
+      <div class="w-full max-w-md text-center space-y-6">
+        <div><h1 class="text-2xl font-semibold tracking-tight">Emergency assistance</h1><p class="text-sm text-slate-400 mt-1">Tap SOS and say or type what is happening, in any language.</p></div>
+        <div class="py-4 flex justify-center items-center relative">
+          <button id="sos-trigger-btn" onclick="openReasonModal()" class="relative z-10 w-48 h-48 rounded-full bg-red-600 hover:bg-red-500 ring-8 ring-red-600/10 flex flex-col items-center justify-center text-white active:scale-95 transition cursor-pointer">
+            <span class="text-5xl font-black tracking-widest">SOS</span><span class="text-[11px] mt-1 opacity-80">Tap to get help</span>
+          </button>
+        </div>
+        <div id="sos-quick-nav" class="flex flex-wrap justify-center gap-2 text-xs"></div>
+        <div id="helpline-row" class="flex flex-wrap justify-center gap-1.5 text-[11px]"></div>
+        <div id="sms-panel" class="hidden text-left bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2 text-xs">
+          <b class="text-slate-100 text-sm">Send emergency SMS</b>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select id="sms-to" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"></select>
+            <input id="sms-custom" type="tel" placeholder="Other number" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500">
+          </div>
+          <textarea id="sms-body" rows="3" oninput="AppState.smsEdited = true" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"></textarea>
+          <p id="sms-msg" class="text-emerald-400 min-h-[1rem]"></p>
+          <div class="flex gap-2 justify-end">
+            <button onclick="smsServer()" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-200">Send from server</button>
+            <button onclick="smsApp()" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 font-bold text-white">Open SMS app</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REASON MODAL -->
+    <div id="reason-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-5 max-h-[95vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h3 class="text-lg font-bold text-white flex items-center">State Emergency Reason</h3>
+            <p class="text-xs text-slate-400">Say it, type it, or tap a reason</p>
+          </div>
+          <button onclick="closeReasonModal()" class="text-slate-400 hover:text-white text-lg px-2 py-1">✕</button>
+        </div>
+
+        <div class="bg-slate-950/90 rounded-xl p-4 border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-300">Voice</span>
+            <select id="voice-lang-select" class="bg-slate-800 text-slate-200 text-xs px-2 py-1 rounded border border-slate-700 outline-none">
+              <option value="auto" selected>Auto-detect language</option>
+              <option value="en-US">English (US)</option>
+              <option value="en-IN">English (India)</option>
+              <option value="hi-IN">Hindi (हिन्दी)</option>
+              <option value="es-ES">Spanish (Español)</option>
+              <option value="fr-FR">French (Français)</option>
+              <option value="ta-IN">Tamil (தமிழ்)</option>
+              <option value="te-IN">Telugu (తెలుగు)</option>
+              <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+              <option value="ml-IN">Malayalam (മലയാളം)</option>
+              <option value="bn-IN">Bengali (বাংলা)</option>
+              <option value="mr-IN">Marathi (मराठी)</option>
+              <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+              <option value="pa-IN">Punjabi (ਪੰਜਾਬੀ)</option>
+              <option value="ur-PK">Urdu (اردو)</option>
+              <option value="ar-SA">Arabic (العربية)</option>
+              <option value="pt-BR">Portuguese</option>
+              <option value="de-DE">German</option>
+            </select>
+          </div>
+          <div class="flex items-center space-x-3">
+            <button id="mic-record-btn" onclick="toggleVoiceRecording()" class="w-14 h-14 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center shadow-lg transition active:scale-95 flex-shrink-0 text-2xl"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+            <div class="flex-1">
+              <div id="voice-status-text" class="text-xs text-slate-400 font-medium">Tap the mic and say what is happening in any language. Auto-detect needs a Gemini key (Settings).</div>
+              <div id="voice-waveform" class="h-1 bg-slate-800 rounded-full mt-2 overflow-hidden hidden"><div class="h-full bg-red-500 animate-pulse w-full"></div></div>
+            </div>
+          </div>
+          <input type="text" id="emergency-reason-input" oninput="liveTriagePreview()" placeholder="Recognized words appear here, or type directly..." class="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-red-500">
+        </div>
+
+        <div class="space-y-2">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Quick reason</span>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button onclick="setReasonAndDispatch('Severe bleeding wound on hand and deep cut','medical')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs text-left border border-slate-700/60 transition">Bleeding Hand / Wound</button>
+            <button onclick="setReasonAndDispatch('Severe chest pain and difficulty breathing','medical')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs text-left border border-slate-700/60 transition">Chest Pain / Cardiac</button>
+            <button onclick="setReasonAndDispatch('Intruder broke in with weapon threatening violence','police')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs text-left border border-slate-700/60 transition">Intruder / Armed Threat</button>
+            <button onclick="setReasonAndDispatch('Building on fire heavy smoke trapped inside','fire')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs text-left border border-slate-700/60 transition">Fire & Smoke Trapped</button>
+            <button onclick="setReasonAndDispatch('Severe vehicle crash overturned with injuries','traffic_accident')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs text-left border border-slate-700/60 transition">Major Road Collision</button>
+            <button onclick="setReasonAndDispatch('Person choking cannot breathe or speak','medical')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs text-left border border-slate-700/60 transition">Choking / Airway Block</button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Emergency type</span>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <button onclick="triggerQuickSOS('Acute Medical Emergency / Severe Bleeding','medical')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-red-900/50 border border-slate-700/60 text-xs transition">Medical</button>
+            <button onclick="triggerQuickSOS('Intruder / Robbery / Active Crime','police')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-blue-900/50 border border-slate-700/60 text-xs transition">Police</button>
+            <button onclick="triggerQuickSOS('Structural Fire / Gas Leak / Smoke','fire')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-amber-900/50 border border-slate-700/60 text-xs transition">Fire</button>
+            <button onclick="triggerQuickSOS('Vehicle Crash with Multiple Injuries','traffic_accident')" class="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-purple-900/50 border border-slate-700/60 text-xs transition">Road crash</button>
+            <button onclick="triggerQuickSOS('Medical, police and fire emergency','all')" class="px-3 py-2 rounded-lg bg-red-900/60 hover:bg-red-800 border border-red-700 text-xs font-bold transition">All services</button>
+          </div>
+        </div>
+                <div id="live-triage-box" class="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1.5 hidden"></div>
+        <div id="triage-outcome-box" class="hidden"></div>
+        <div id="sos-ai-box" class="hidden p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-2">
+          <div class="font-bold text-slate-200">AI guidance</div>
+          <div id="sos-ai-out" class="text-slate-300 whitespace-pre-line max-h-40 overflow-y-auto"></div>
+          <div class="flex gap-2"><input id="sos-ai-input" placeholder="Ask the AI about this emergency..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white placeholder-slate-500" onkeypress="if(event.key==='Enter') sosAsk()"><button onclick="sosAsk()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Ask</button></div>
+        </div>
+
+        <div class="flex items-center justify-end space-x-3 pt-2 border-t border-slate-800">
+          <button onclick="closeReasonModal()" class="px-4 py-2 text-xs text-slate-400 hover:text-white">Cancel</button>
+          <button id="confirm-dispatch-btn" onclick="confirmDispatchAndRedirect()" class="px-6 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 font-medium text-xs text-white shadow-lg shadow-red-600/30 transition">Confirm and track</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: LIVE TRACKING MAP -->
+    <section id="view-map" class="view-panel flex-1 flex flex-col space-y-4 hidden">
+      <div id="active-dispatch-banner" class="hidden space-y-2">
+        <div id="dispatch-cards" class="grid grid-cols-1 md:grid-cols-3 gap-2"></div>
+        <div class="flex justify-end gap-2 text-xs">
+          <button onclick="shareTracking()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-slate-200 font-medium">Share live link</button>
+          <button onclick="openSms()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-slate-200 font-medium">SMS</button>
+          <button onclick="cancelDispatch()" class="px-3 py-2 bg-slate-800 hover:bg-red-900 border border-slate-700 rounded-lg text-slate-200 font-medium">✕ Cancel all</button>
+        </div>
+      </div>
+
+      <div class="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[480px]">
+        <div class="lg:col-span-2 rounded-xl overflow-hidden border border-slate-800 relative shadow-2xl flex flex-col isolate z-0">
+          <div id="emergency-map" class="flex-1 w-full h-[420px] lg:h-full bg-slate-900" style="min-height:480px"></div>
+          <div class="absolute top-3 left-3 z-[1000] bg-slate-900/90 backdrop-blur border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-300 shadow-lg flex items-center space-x-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="map-tracking-status">Live map ready. Tap SOS to dispatch.</span>
+          </div>
+          <button onclick="switchView('view-sos')" class="absolute top-3 right-14 z-[1000] px-3 py-1.5 bg-slate-900/90 hover:bg-red-900 border border-slate-700 rounded-lg text-xs text-slate-200 shadow-lg">✕ Close map</button>
+          <div class="absolute bottom-4 left-3 right-3 z-[1000] flex flex-wrap items-center gap-2 text-xs pointer-events-none">
+            <button onclick="recenterMap()" class="pointer-events-auto px-2.5 py-2 bg-slate-900/90 hover:bg-slate-800 border border-slate-700 rounded-lg text-slate-200">Recenter</button>
+            <button onclick="pickLocationOnMap()" class="pointer-events-auto px-2.5 py-2 bg-slate-900/90 hover:bg-slate-800 border border-slate-700 rounded-lg text-slate-200">Set my location</button>
+            <button id="follow-btn" onclick="toggleFollow()" class="pointer-events-auto px-2.5 py-2 bg-slate-900/90 hover:bg-slate-800 border border-slate-700 rounded-lg text-slate-200">Follow unit: off</button>
+            <select onchange="applyCityPreset(this.value)" class="pointer-events-auto px-2 py-2 bg-slate-900/90 border border-slate-700 rounded-lg text-slate-200"><option value="current">GPS</option><option value="chennai">Chennai</option><option value="delhi">Delhi</option><option value="mumbai">Mumbai</option><option value="bangalore">Bengaluru</option><option value="newyork">New York</option><option value="london">London</option></select>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Nearby Facilities</h3>
+            <span class="text-[10px] text-slate-400">Live OSM data</span>
+          </div>
+          <div class="flex space-x-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px] font-medium">
+            <button onclick="filterStationsTab('all')" class="station-tab active flex-1 py-1 rounded transition text-center" id="tab-all">All</button>
+            <button onclick="filterStationsTab('hospitals')" class="station-tab flex-1 py-1 rounded transition text-center text-slate-400" id="tab-hospitals">Hospitals</button>
+            <button onclick="filterStationsTab('police')" class="station-tab flex-1 py-1 rounded transition text-center text-slate-400" id="tab-police">Police</button>
+            <button onclick="filterStationsTab('fire')" class="station-tab flex-1 py-1 rounded transition text-center text-slate-400" id="tab-fire">Fire</button>
+          </div>
+          <div id="stations-list-container" class="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[420px]">
+            <div class="text-xs text-slate-400 text-center py-8">Loading nearby stations...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: FIRST AID & DAMAGE SCAN (CHAT) -->
+    <section id="view-firstaid" class="view-panel flex-1 flex flex-col space-y-4 hidden">
+      <div>
+        <h2 class="text-2xl font-bold text-white">First Aid & Damage Scan</h2>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">Chat with the scanner: send a photo of the injury and get the diagnosis, severity and first-aid steps. Ask follow-up questions in the same chat.</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col space-y-3 max-w-3xl w-full mx-auto">
+        <div id="scan-chat-box" class="min-h-[380px] max-h-[60vh] bg-slate-950 border border-slate-800 rounded-xl p-3 overflow-y-auto space-y-3 text-xs">
+          <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 mr-10 text-slate-300 whitespace-pre-line"><strong class="text-white block">Damage Scanner ready </strong>Tap to upload a photo or to use the camera. Drag and drop works too. For life-threatening injuries, use SOS right away.</div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="loadSampleImage('bleeding_hand')" class="px-3 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/60 border border-red-800/80 text-xs font-medium text-red-200 transition">Demo: bleeding hand</button>
+          <button onclick="loadSampleImage('thermal_burn')" class="px-3 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-amber-800/80 text-xs font-medium text-amber-200 transition">Demo: thermal burn</button>
+        </div>
+        <div class="flex items-center space-x-2">
+          <input type="file" id="scan-file-input" accept="image/*" class="hidden" onchange="scanAttach(this.files[0]); this.value=''">
+          <input type="file" id="scan-cam-input" accept="image/*" capture="environment" class="hidden" onchange="scanAttach(this.files[0]); this.value=''">
+          <button onclick="document.getElementById('scan-file-input').click()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm" title="Upload photo"></button>
+          <button onclick="document.getElementById('scan-cam-input').click()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm" title="Camera"></button>
+          <input type="text" id="scan-input" placeholder="Ask about this injury..." class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-red-500" onkeypress="if(event.key==='Enter') sendChat('scan-chat-box','scan-input','scan',scanContext)">
+          <button onclick="sendChat('scan-chat-box','scan-input','scan',scanContext)" class="px-4 py-2 bg-red-600 hover:bg-red-500 rounded-lg text-white font-medium text-xs transition">Send</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI CHAT BUBBLE -->
+    <div id="assistant-panel" class="fixed bottom-24 right-4 z-[60] w-[92vw] max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl hidden flex-col max-h-[75vh]">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800"><div><b class="text-white text-sm">RapidAid Assistant</b><p class="text-[10px] text-slate-400">First aid & safety, in any language</p></div><button onclick="toggleAssistant(false)" class="text-slate-400 hover:text-white px-2">✕</button></div>
+      <div class="p-3 space-y-2 overflow-y-auto text-xs">
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="quickAsk('How do I stop severe bleeding from a deep cut?')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Bleeding</button>
+          <button onclick="quickAsk('CPR instructions step by step')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">CPR</button>
+          <button onclick="quickAsk('First aid for a hot water burn')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Burn</button>
+          <button onclick="quickAsk('How to help someone who is choking (Heimlich)')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Choking</button>
+          <button onclick="quickAsk('What are the signs of a heart attack or stroke?')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Heart / Stroke</button>
+        </div>
+        <div class="space-y-1.5"><input id="case-search" oninput="renderCases(this.value)" placeholder="Search cases: snake bite, burn, seizure..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-white placeholder-slate-500"><div id="case-grid" class="grid grid-cols-2 gap-1.5 max-h-28 overflow-y-auto"></div></div>
+        <div class="flex items-center gap-2">
+          <button id="vc-toggle" onclick="toggleVoiceChat()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">Voice chat: off</button>
+          <select id="asst-voice-lang" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+            <option value="">Language: automatic</option><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">Hindi</option><option value="ta-IN">Tamil</option><option value="te-IN">Telugu</option><option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option><option value="bn-IN">Bengali</option><option value="mr-IN">Marathi</option><option value="gu-IN">Gujarati</option><option value="es-ES">Spanish</option><option value="fr-FR">French</option><option value="ar-SA">Arabic</option>
+          </select>
+        </div>
+        <div id="assistant-chat-box" class="h-56 bg-slate-950 border border-slate-800 rounded-xl p-3 overflow-y-auto space-y-3">
+          <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 mr-8 text-slate-300 whitespace-pre-line"><strong class="text-white block">RapidAid Assistant </strong>Ask a question, or attach a photo of an injury, condition or hazard and I will assess it. For life-threatening emergencies press SOS.</div>
+        </div>
+        <div class="flex items-center space-x-2">
+          <input type="file" id="asst-file" accept="image/*" class="hidden" onchange="scanAttach(this.files[0],'assistant-chat-box'); this.value=''">
+          <input type="file" id="asst-cam" accept="image/*" capture="environment" class="hidden" onchange="scanAttach(this.files[0],'assistant-chat-box'); this.value=''">
+          <button onclick="$('asst-file').click()" title="Attach photo" class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10 17.4a1.7 1.7 0 0 1-2.4-2.4L15 7.6"/></svg></button>
+          <button onclick="$('asst-cam').click()" title="Camera" class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+          <button id="asst-mic" onclick="vcListen()" title="Speak your question" class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <input type="text" id="assistant-input" placeholder="Type or speak your question..." class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-red-500" onkeypress="if(event.key==='Enter') sendChat('assistant-chat-box','assistant-input','assistant')">
+          <button onclick="sendChat('assistant-chat-box','assistant-input','assistant')" class="px-4 py-2 bg-red-600 hover:bg-red-500 rounded-lg text-white font-medium">Send</button>
+        </div>
+      </div>
+    </div>
+    <button id="chat-fab" onclick="toggleAssistant()" title="Assistant" class="fixed bottom-5 right-5 z-[60] w-12 h-12 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.4A8 8 0 1 1 21 12z"/></svg></button>
+
+    <!-- VIEW 5: FACILITY FEEDBACK -->
+    <section id="view-feedback" class="view-panel flex-1 flex flex-col hidden">
+      <div class="max-w-3xl w-full mx-auto space-y-4">
+        <button onclick="switchView('view-map')" class="text-xs text-slate-400 hover:text-white">← Back to nearby facilities</button>
+        <div id="fb-head" class="bg-slate-900 border border-slate-800 rounded-xl p-4"></div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
+          <h3 class="text-sm font-bold text-white">Rate this facility</h3>
+          <div id="fb-stars" class="flex gap-1 text-3xl leading-none">
+            <button onclick="fbSet(1)" class="text-slate-600" aria-label="1 star">★</button><button onclick="fbSet(2)" class="text-slate-600" aria-label="2 stars">★</button><button onclick="fbSet(3)" class="text-slate-600" aria-label="3 stars">★</button><button onclick="fbSet(4)" class="text-slate-600" aria-label="4 stars">★</button><button onclick="fbSet(5)" class="text-slate-600" aria-label="5 stars">★</button>
+          </div>
+          <textarea id="fb-comment" rows="3" maxlength="500" placeholder="How was the response, care or service? (optional)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500"></textarea>
+          <div class="flex items-center justify-between gap-2"><span id="fb-msg" class="text-emerald-400 min-h-[1rem]"></span><button onclick="submitFeedback()" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 font-bold text-white">Submit review</button></div>
+        </div>
+        <div id="fb-list" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: ADMIN PANEL (password protected) -->
+    <section id="view-admin" class="view-panel flex-1 flex flex-col space-y-4 hidden">
+      <div>
+        <h2 class="text-2xl font-bold text-white">Admin Panel</h2>
+        <p class="text-xs text-slate-400 mt-1">Restricted. Every event with its priority, the dispatch queue, available units and the triage rules.</p>
+      </div>
+      <div id="admin-panel" class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3"></div>
+    </section>
+  </main>
+
+  <div id="followup-modal" class="fixed inset-0 z-[75] bg-slate-950/80 backdrop-blur hidden flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3 max-h-[92vh] overflow-y-auto">
+      <div><h3 class="text-base font-bold text-white">Help is on the way</h3><p class="text-xs text-slate-400">A few quick questions. Your answers go straight to the crew. You can skip any of them.</p></div>
+      <div id="fu-list" class="space-y-3 text-xs"></div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800 text-xs"><button onclick="closeFollowUps()" class="px-4 py-2 text-slate-400 hover:text-white">Skip</button><button onclick="submitFollowUps()" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 font-bold text-white">Send to responders</button></div>
+    </div></div>
+
+  <div id="arrival-modal" class="fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur hidden flex items-center justify-center p-4"><div id="arrival-box" class="bg-slate-900 border border-emerald-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-3 text-center"></div></div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur hidden flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-bold text-white">System Settings</h3>
+        <button onclick="toggleSettingsModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div><label class="block font-semibold text-slate-300 mb-1">Appearance</label><div class="flex gap-2"><button id="theme-dark" onclick="setTheme('dark')" class="theme-btn flex-1 py-2 rounded-lg border border-slate-700">Dark</button><button id="theme-light" onclick="setTheme('light')" class="theme-btn flex-1 py-2 rounded-lg border border-slate-700">Light</button></div></div>
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Google Gemini API Key (Optional)</label>
+          <input type="password" id="settings-gemini-key" placeholder="Enter GEMINI_API_KEY..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
+          <p class="text-[10px] text-slate-500 mt-1">A free key (aistudio.google.com) turns on AI triage, any-language voice auto-detect and open AI chat. Without it, pick the emergency type manually. Also run: pip install google-genai</p>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Simulate Location Preset</label>
+          <select id="settings-city-preset" onchange="applyCityPreset(this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="current">Current GPS (Browser Geolocation)</option>
+            <option value="chennai">Chennai, India (13.0827, 80.2707)</option>
+            <option value="delhi">New Delhi, India (28.6139, 77.2090)</option>
+            <option value="mumbai">Mumbai, India (19.0760, 72.8777)</option>
+            <option value="bangalore">Bengaluru, India (12.9716, 77.5946)</option>
+            <option value="newyork">New York, USA (40.7128, -74.0060)</option>
+            <option value="london">London, UK (51.5074, -0.1278)</option>
+          </select>
+        </div>
+      </div>
+      <div class="text-xs"><label class="block font-semibold text-slate-300 mb-1">Admin</label><button onclick="openAdmin()" class="w-full py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200">Open admin panel</button></div>
+      <div class="flex justify-end space-x-2 pt-3 border-t border-slate-800">
+        <button onclick="toggleSettingsModal()" class="px-4 py-1.5 text-xs text-slate-400 hover:text-white">Close</button>
+        <button onclick="saveSettings()" class="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-bold text-white">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  
+  <script src="app.js"></script>
+</body>
+</html>
