@@ -20,8 +20,6 @@ New > Web Service > connect this repository.
 | Start command | `python server.py` |
 | Instance type | Free |
 
-Website https://rapid-aid-44dw.onrender.com/
-
 Environment variables:
 
 | Name | Value |
@@ -29,6 +27,8 @@ Environment variables:
 | `GEMINI_API_KEY` | your Gemini key (never commit it) |
 | `ADMIN_PIN` | a strong admin password |
 | `TZ` | `Asia/Kolkata` |
+
+Website https://rapid-aid-44dw.onrender.com/
 
 ## Free plan limits
 - The app sleeps after 15 minutes without traffic and takes about a minute to wake.
