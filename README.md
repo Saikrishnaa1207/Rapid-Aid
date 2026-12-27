@@ -20,6 +20,8 @@ New > Web Service > connect this repository.
 | Start command | `python server.py` |
 | Instance type | Free |
 
+Website https://rapid-aid-44dw.onrender.com/
+
 Environment variables:
 
 | Name | Value |
