@@ -33,6 +33,5 @@ Environment variables:
 - Profiles, reviews and active incidents are lost on restart.
 
 ## Team
-## Team
 - [@Saikrishnaa1207](https://github.com/Saikrishnaa1207)
 - [@abinavkumark](https://github.com/abinavkumark)
