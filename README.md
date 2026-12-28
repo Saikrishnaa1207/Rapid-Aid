@@ -37,3 +37,4 @@ Website https://rapid-aid-44dw.onrender.com/
 ## Team
 - [@Saikrishnaa1207](https://github.com/Saikrishnaa1207)
 - [@abinavkumark](https://github.com/abinavkumark)
+- [@mohdfaarooq2607](https://github.com/mohdfaarooq2607)
